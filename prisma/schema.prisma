@@ -1,0 +1,75 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ------------------------
+// User model
+// ------------------------
+model User {
+  id        String    @id @default(uuid())
+  email     String    @unique
+  name      String?
+  password  String
+  bio       String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime? @updatedAt
+  snippets  Snippet[]
+}
+
+// ------------------------
+// Snippet model
+// ------------------------
+model Snippet {
+  id          String       @id @default(cuid())
+  title       String
+  code        String
+  language    String
+  complexity  String?
+  description String?
+  public      Boolean      @default(true)
+  user        User         @relation(fields: [userId], references: [id])
+  userId      String
+  tags        SnippetTag[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+// ------------------------
+// Tag model
+// ------------------------
+model Tag {
+  id        String       @id @default(uuid())
+  name      String       @unique
+  slug      String       @unique
+  createdAt DateTime     @default(now())
+  snippets  SnippetTag[]
+}
+
+// ------------------------
+// Join table for Snippet ↔ Tag
+// ------------------------
+model SnippetTag {
+  snippet   Snippet @relation(fields: [snippetId], references: [id])
+  snippetId String
+
+  tag       Tag     @relation(fields: [tagId], references: [id])
+  tagId     String
+
+  @@id([snippetId, tagId])
+}
+
+// ------------------------
+// Optional: snippet views / analytics
+// ------------------------
+model SnippetView {
+  id        String   @id @default(uuid())
+  snippet   Snippet  @relation(fields: [snippetId], references: [id])
+  snippetId String
+  createdAt DateTime @default(now())
+}
