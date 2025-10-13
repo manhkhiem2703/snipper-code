@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useAuth } from "@/hooks/useAuth";
+import { useRouter } from "next/navigation";
 
 interface RegisterFormInputs {
   name: string;
@@ -11,15 +13,48 @@ interface RegisterFormInputs {
 }
 
 export default function RegisterPage() {
-  const { register: registerAuth, loading, error } = useAuth();
+  const { login } = useAuth(); // sau khi đăng ký xong sẽ tự login
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   const { register, handleSubmit, watch, formState: { errors } } = useForm<RegisterFormInputs>();
 
-  const onSubmit = (data: RegisterFormInputs) => {
+  const onSubmit = async (data: RegisterFormInputs) => {
     if (data.password !== data.confirmPassword) {
-      alert("Passwords do not match");
+      setError("Passwords do not match");
       return;
     }
-    registerAuth({ name: data.name, email: data.email, password: data.password });
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      // Gọi API register
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: data.name,
+          email: data.email,
+          password: data.password
+        }),
+      });
+
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.error || "Registration failed");
+      }
+
+      // Sau khi register thành công, gọi login để set cookie và fetch user
+      await login( data.email, data.password);
+
+      router.push("/"); // chuyển về trang chính
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -52,7 +87,7 @@ export default function RegisterPage() {
             <label className="block text-sm font-medium mb-1">Password</label>
             <input
               type="password"
-              {...register("password", { required: "Password is required", minLength: 6 })}
+              {...register("password", { required: "Password is required", minLength: { value: 6, message: "Password must be at least 6 characters" } })}
               className="w-full border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
             {errors.password && <p className="text-red-500 text-sm mt-1">{errors.password.message}</p>}
@@ -77,7 +112,6 @@ export default function RegisterPage() {
           >
             {loading ? "Registering..." : "Register"}
           </button>
-
         </form>
 
         <p className="mt-4 text-center text-sm text-gray-600">

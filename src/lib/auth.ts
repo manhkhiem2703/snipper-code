@@ -1,30 +1,34 @@
-// lib/auth.ts
-import jwt from 'jsonwebtoken'
-import { NextApiRequest } from 'next'
-import { parse } from 'cookie'
+// src/lib/jwt.ts
+import { SignJWT, jwtVerify, type JWTPayload } from "jose";
+import { cookies } from "next/headers";
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret'
-const EXPIRES_IN = '1h'
+const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
 
-export function signJwt(payload: object) {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: EXPIRES_IN })
+export interface JwtPayload extends JWTPayload {
+  userId: string;
 }
 
-export function verifyJwt(token: string) {
+// Tạo token
+export async function signJwt(payload: JwtPayload, expiresIn = "7d"): Promise<string> {
+  const secret = new TextEncoder().encode(JWT_SECRET);
+  return await new SignJWT(payload)
+    .setProtectedHeader({ alg: "HS256" })
+    .setExpirationTime(expiresIn)
+    .sign(secret);
+}
+
+// Lấy user từ cookie
+export async function getUserFromCookie(): Promise<JwtPayload | null> {
   try {
-    return jwt.verify(token, JWT_SECRET)
-  } catch {
-    return null
+    const cookieStore = await cookies(); 
+    const token =  cookieStore.get("token")?.value;
+    if (!token) return null;
+
+    const secret = new TextEncoder().encode(JWT_SECRET);
+    const { payload } = await jwtVerify(token, secret);
+    return payload as JwtPayload;
+  } catch (err) {
+    console.error("JWT verify error:", err);
+    return null;
   }
-}
-
-export function getUserFromReq(req: NextApiRequest) {
-  const cookieHeader = req.headers.cookie
-  if (!cookieHeader) return null
-
-  const cookies = parse(cookieHeader)
-  const token = cookies.token
-  if (!token) return null
-
-  return verifyJwt(token)
 }

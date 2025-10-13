@@ -1,87 +1,60 @@
 "use client";
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { authService, ILoginPayload, IRegisterPayload } from "@/services/authService";
+
+import { createContext, useContext, ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { authService } from "@/services/authService";
 import { IUser } from "@/types/user";
 
-export function useAuth() {
-  const router = useRouter();
-  const [user, setUser] = useState<IUser | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  // 🔹 Khi app load, tự động check user hiện tại
-  useEffect(() => {
-    const fetchUser = async () => {
-      try {
-        const me = await authService.me();
-        setUser(me);
-      } catch {
-        setUser(null);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchUser();
-  }, []);
+interface AuthContextType {
+  user: IUser | null;
+  loading: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  refreshUser: () => void;
+}
 
-  // 🔹 Đăng ký
-  const register = async (data: IRegisterPayload) => {
-    try {
-      setLoading(true);
-      setError(null);
-      await authService.register(data);
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-      // Sau khi đăng ký thì tự đăng nhập luôn
-      await login({ email: data.email, password: data.password });
-    } catch (err: any) {
-      setError(err?.response?.data?.error || "Register failed");
-      setLoading(false);
-    }
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+
+  // fetch user hiện tại
+  const { data: user, isLoading, refetch } = useQuery<IUser>({
+    queryKey: ["me"],
+    queryFn: authService.me,
+    staleTime: Infinity,
+    retry: false,
+  });
+
+  const login = async (email: string, password: string) => {
+    await authService.login({ email, password });
+    await refetch(); // cập nhật user
   };
 
-  // 🔹 Đăng nhập
-  const login = async (data: ILoginPayload) => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await authService.login(data);
-      setUser(res);
-      router.push("/dashboard");
-    } catch (err: any) {
-      setError(err?.response?.data?.error || "Login failed");
-      setUser(null);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // 🔹 Đăng xuất
   const logout = async () => {
-    try {
-      await authService.logout();
-    } finally {
-      setUser(null);
-      router.push("/login");
-    }
+    await authService.logout();
+    queryClient.removeQueries({ queryKey: ["me"] });
   };
 
-  // 🔹 Làm mới thông tin user
-  const refreshUser = async () => {
-    try {
-      const me = await authService.me();
-      setUser(me);
-    } catch {
-      setUser(null);
-    }
-  };
+  const refreshUser = () => refetch();
 
-  return {
-    user,
-    loading,
-    error,
-    login,
-    register,
-    logout,
-    refreshUser,
-  };
+  return (
+    <AuthContext.Provider
+      value={{
+        user: user ?? null,
+        loading: isLoading,
+        login,
+        logout,
+        refreshUser,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
+  return ctx;
 }

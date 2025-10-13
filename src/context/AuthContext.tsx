@@ -1,64 +1,52 @@
 "use client";
-
-import { createContext, useContext, ReactNode, useState, useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { authService } from "@/services/authService";
+import { createContext, useContext, ReactNode, useEffect, useState } from "react";
 import { IUser } from "@/types/user";
+import { authService } from "@/services/authService";
 
 interface AuthContextType {
   user: IUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  refreshUser: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const queryClient = useQueryClient();
-  const [localUser, setLocalUser] = useState<IUser | null>(null);
+  const [user, setUser] = useState<IUser | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  // React Query fetch /me khi load app
-  const { data: user, isLoading, refetch } = useQuery<IUser>({
-    queryKey: ["me"],
-    queryFn: authService.me,
-    staleTime: Infinity,
-    retry: false,
-  });
-
-  // Nếu React Query có user thì đồng bộ lại
   useEffect(() => {
-    if (user) setLocalUser(user);
-  }, [user]);
+    const fetchUser = async () => {
+      try {
+        const u = await authService.me();
+        setUser(u);
+      } catch {
+        setUser(null);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchUser();
+  }, []);
 
   const login = async (email: string, password: string) => {
-    const loggedUser = await authService.login({ email, password });
-    // ✅ Gán user ngay lập tức để UI đổi trạng thái
-    setLocalUser(loggedUser);
-    // ✅ Cập nhật React Query cache
-    queryClient.setQueryData(["me"], loggedUser);
+    setLoading(true);
+    try {
+      const u = await authService.login({ email, password });
+      setUser(u);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const logout = async () => {
     await authService.logout();
-    document.cookie = "token=; path=/; max-age=0";
-    setLocalUser(null);
-    queryClient.removeQueries({ queryKey: ["me"] });
+    setUser(null);
   };
 
-  const refreshUser = () => refetch();
-
   return (
-    <AuthContext.Provider
-      value={{
-        user: localUser,
-        loading: isLoading,
-        login,
-        logout,
-        refreshUser,
-      }}
-    >
+    <AuthContext.Provider value={{ user, loading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

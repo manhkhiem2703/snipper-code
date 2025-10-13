@@ -17,7 +17,7 @@ export default function LoginPage() {
   const togglePasswordView = () => setShowPassword(!showPassword);
 
   const { register, handleSubmit, formState: { errors } } = useForm<LoginFormInputs>();
-  const { login, loading, error } = useAuth();
+  const { login, loading, error, } = useAuth();
 
   const onSubmit = handleSubmit(async (data) => {
     await login(data);
@@ -57,12 +57,12 @@ export default function LoginPage() {
             />
             {showPassword ? (
               <FaRegEyeSlash
-                className="absolute right-2 cursor-pointer text-gray-400"
+                className="absolute right-2 cursor-pointer text-black"
                 onClick={togglePasswordView}
               />
             ) : (
               <FaRegEye
-                className="absolute right-2 cursor-pointer text-gray-400"
+                className="absolute right-2 cursor-pointer text-black"
                 onClick={togglePasswordView}
               />
             )}
