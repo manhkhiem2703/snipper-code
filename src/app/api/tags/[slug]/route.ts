@@ -32,7 +32,7 @@ export async function GET(
       return NextResponse.json({ error: "Tag not found" }, { status: 404 });
     }
 
-    const snippets = tag.snippets.map((st) => st.snippet);
+    const snippets = tag.snippets.map((st : any) => st.snippet);
 
     return NextResponse.json({ tag: tag.name, snippets }, { status: 200 });
   } catch (err) {

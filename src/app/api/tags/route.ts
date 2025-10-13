@@ -15,7 +15,7 @@ export async function GET() {
       },
     });
 
-    const result = tags.map(tag => ({
+    const result = tags.map((tag : any)  => ({
       id: tag.id,
       name: tag.name,
       slug: tag.slug,

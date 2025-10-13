@@ -1,26 +1,17 @@
-import prisma from '@/lib/prisma'
-import { verifyJwt } from '@/lib/auth'
-import { cookies } from 'next/headers'
-import { NextResponse } from 'next/server'
+import { NextResponse } from "next/server";
+import { getUserFromCookie } from "@/lib/jwt";
+import prisma from "@/lib/prisma";
 
 export async function GET() {
-  const cookieStore = cookies()
-  const token = (await cookieStore).get('token')?.value
-
-  if (!token)
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const decoded = verifyJwt(token) as { sub?: string }
-  if (!decoded?.sub)
-    return NextResponse.json({ error: 'Invalid token' }, { status: 401 })
+  const userPayload = await getUserFromCookie();
+  if (!userPayload?.userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const user = await prisma.user.findUnique({
-    where: { id: decoded.sub },
-    select: { id: true, email: true, name: true, createdAt: true },
-  })
+    where: { id: userPayload.userId },
+    select: { id: true, email: true, name: true },
+  });
 
-  if (!user)
-    return NextResponse.json({ error: 'User not found' }, { status: 404 })
+  if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
-  return NextResponse.json(user)
+  return NextResponse.json(user);
 }

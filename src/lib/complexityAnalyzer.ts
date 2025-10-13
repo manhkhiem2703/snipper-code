@@ -1,11 +1,16 @@
-export function estimateComplexity(code: string): string {
+export function analyzeComplexity(code: string, language: string): string {
+  // chuẩn hóa
   const lower = code.toLowerCase();
 
-  // heuristic đơn giản
-  if (/(for|while|map|reduce).*(for|while|map|reduce)/.test(lower)) return "O(n^2)";
-  if (/(for|while|map|reduce)/.test(lower)) return "O(n)";
-  if (/recurs/i.test(lower)) return "O(n log n)";
-  if (/o\([\w\s\^\+\*\/]+\)/.test(lower)) return code.match(/O\([\w\s\^\+\*\/]+\)/)?.[0] || "Unknown";
+  // Regex rất cơ bản
+  const loops = (lower.match(/\bfor\b|\bwhile\b/g) || []).length;
+  const recursion = (lower.match(/function.*\(.*\).*{[^}]*\b\w+\(.*\)/g) || []).length;
+  const divide = (lower.match(/\/2|\/\s*\w+|mid/g) || []).length;
 
-  return "Unknown";
+  if (divide > 0 && recursion > 0) return "O(log n)";
+  if (recursion > 0 && loops > 0) return "O(n log n)";
+  if (recursion > 1) return "O(2^n)";
+  if (loops >= 2) return "O(n²)";
+  if (loops === 1) return "O(n)";
+  return "O(1)";
 }

@@ -1,11 +1,13 @@
+// src/app/api/snippets/[id]/route.ts
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getUserFromCookie } from "@/lib/jwt";
-import { estimateComplexity } from "@/lib/complexityAnalyzer";
 
-// GET snippet detail by id
+// ==========================
+// GET /api/snippets/[id]
+// ==========================
 export async function GET(
-  req: Request,
+  _req: Request,
   { params }: { params: { id: string } }
 ) {
   try {
@@ -17,7 +19,7 @@ export async function GET(
     const snippet = await prisma.snippet.findUnique({
       where: { id },
       include: {
-        user: { select: { id: true, name: true } },
+        user: { select: { id: true, name: true, email: true } },
         tags: { include: { tag: true } },
       },
     });
@@ -28,7 +30,7 @@ export async function GET(
 
     return NextResponse.json(snippet, { status: 200 });
   } catch (err) {
-    console.error("GET SNIPPET DETAIL ERROR:", err);
+    console.error("❌ GET SNIPPET DETAIL ERROR:", err);
     return NextResponse.json(
       { error: "Failed to fetch snippet", detail: (err as any).message },
       { status: 500 }
@@ -36,59 +38,69 @@ export async function GET(
   }
 }
 
-
-
+// ==========================
 // PUT /api/snippets/[id]
+// ==========================
 export async function PUT(
   req: Request,
   { params }: { params: { id: string } }
 ) {
-  const { id } = params;
-  if (!id) {
-    return NextResponse.json({ error: "Missing id" }, { status: 400 });
-  }
+  try {
+    const { id } = params;
+    if (!id) {
+      return NextResponse.json({ error: "Missing id" }, { status: 400 });
+    }
 
-  const user = await getUserFromCookie();
-  if (!user?.userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const user = await getUserFromCookie();
+    if (!user?.userId)
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { title, code, language, description, tags } = await req.json();
+    const { title, code, language, description, tags } = await req.json();
 
-  const snippet = await prisma.snippet.findUnique({ where: { id } });
-  if (!snippet) return NextResponse.json({ error: "Snippet not found" }, { status: 404 });
-  if (snippet.userId !== user.userId)
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const snippet = await prisma.snippet.findUnique({ where: { id } });
+    if (!snippet)
+      return NextResponse.json({ error: "Snippet not found" }, { status: 404 });
 
-  const updated = await prisma.snippet.update({
-    where: { id },
-    data: {
-      title,
-      code,
-      language,
-      description,
-      tags: {
-        deleteMany: {},
-        create: tags?.map((name: string) => ({
-          tag: {
-            connectOrCreate: {
-              where: { name },
-              create: { name, slug: name.toLowerCase().replace(/\s+/g, "-") },
+    if (snippet.userId !== user.userId)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    const updated = await prisma.snippet.update({
+      where: { id },
+      data: {
+        title,
+        code,
+        language,
+        description,
+        tags: {
+          deleteMany: {}, // Xóa tag cũ
+          create: tags?.map((name: string) => ({
+            tag: {
+              connectOrCreate: {
+                where: { name },
+                create: { name, slug: name.toLowerCase().replace(/\s+/g, "-") },
+              },
             },
-          },
-        })),
+          })),
+        },
       },
-    },
-    include: { tags: { include: { tag: true } } },
-  });
+      include: { tags: { include: { tag: true } } },
+    });
 
-  return NextResponse.json(updated, { status: 200 });
+    return NextResponse.json(updated, { status: 200 });
+  } catch (err) {
+    console.error("❌ UPDATE SNIPPET ERROR:", err);
+    return NextResponse.json(
+      { error: "Failed to update snippet", detail: (err as any).message },
+      { status: 500 }
+    );
+  }
 }
 
-
-
-// DELETE snippet
-
+// ==========================
+// DELETE /api/snippets/[id]
+// ==========================
 export async function DELETE(
-  req: Request,
+  _req: Request,
   { params }: { params: { id: string } }
 ) {
   try {
@@ -99,30 +111,22 @@ export async function DELETE(
 
     const snippetId = params.id;
 
-    // Kiểm tra snippet có tồn tại và thuộc user
-    const snippet = await prisma.snippet.findUnique({
-      where: { id: snippetId },
-    });
-    if (!snippet) {
+    const snippet = await prisma.snippet.findUnique({ where: { id: snippetId } });
+    if (!snippet)
       return NextResponse.json({ error: "Snippet not found" }, { status: 404 });
-    }
-    if (snippet.userId !== user.userId) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
 
-    // 🔹 Xóa các liên kết tags trước
-    await prisma.snippetTag.deleteMany({
-      where: { snippetId },
-    });
+    if (snippet.userId !== user.userId)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    // Xóa các liên kết tags trước
+    await prisma.snippetTag.deleteMany({ where: { snippetId } });
 
     // Xóa snippet
-    await prisma.snippet.delete({
-      where: { id: snippetId },
-    });
+    await prisma.snippet.delete({ where: { id: snippetId } });
 
-    return NextResponse.json({ message: "Snippet deleted" }, { status: 200 });
+    return NextResponse.json({ success: true, message: "Snippet deleted" }, { status: 200 });
   } catch (err) {
-    console.error("DELETE SNIPPET ERROR:", err);
+    console.error("❌ DELETE SNIPPET ERROR:", err);
     return NextResponse.json(
       { error: "Failed to delete snippet", detail: (err as any).message },
       { status: 500 }

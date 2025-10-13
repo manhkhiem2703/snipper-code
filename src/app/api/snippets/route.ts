@@ -1,24 +1,44 @@
+// src/app/api/snippets/route.ts
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getUserFromCookie } from "@/lib/jwt";
-import { estimateComplexity } from "@/lib/complexityAnalyzer";
 
-
-
-export async function GET() {
+export async function GET(req: Request) {
   try {
-    const snippets = await prisma.snippet.findMany({
-      where: { public: true }, // chỉ public snippets
-      include: {
-        user: { select: { id: true, name: true } },
-        tags: { include: { tag: true } }, // join table -> tag
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const url = new URL(req.url);
+    const page = parseInt(url.searchParams.get("page") || "1");
+    const limit = parseInt(url.searchParams.get("limit") || "10");
+    const language = url.searchParams.get("language") || undefined;
 
-    return NextResponse.json(snippets, { status: 200 });
+    const skip = (page - 1) * limit;
+
+    const where: any = { public: true };
+    if (language) where.language = language;
+
+    const [total, snippets] = await Promise.all([
+      prisma.snippet.count({ where }),
+      prisma.snippet.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true } },
+          tags: { include: { tag: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+    ]);
+
+    return NextResponse.json({
+      data: snippets,
+      meta: {
+        total,
+        page,
+        lastPage: Math.ceil(total / limit),
+      },
+    });
   } catch (err) {
-    console.error("GET ALL SNIPPETS ERROR:", err);
+    console.error("GET SNIPPETS ERROR:", err);
     return NextResponse.json(
       { error: "Failed to fetch snippets", detail: (err as any).message },
       { status: 500 }
@@ -28,13 +48,12 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    // Lấy user từ cookie
     const user = await getUserFromCookie();
     if (!user?.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { title, code, language, topic, tags } = await req.json();
+    const { title, code, language, description, tags, public: isPublic } = await req.json();
 
     if (!title || !code || !language) {
       return NextResponse.json(
@@ -43,18 +62,14 @@ export async function POST(req: Request) {
       );
     }
 
-    // Ước lượng complexity
-    const complexity = estimateComplexity(code);
-
-    // Tạo snippet
     const snippet = await prisma.snippet.create({
       data: {
         title,
         code,
         language,
-        complexity,
-        description: topic,
-        user: { connect: { id: user.userId } }, // connect relation user
+        description,
+        public: isPublic ?? true,
+        user: { connect: { id: user.userId } },
         tags: {
           create: tags?.map((name: string) => ({
             tag: {
@@ -66,7 +81,7 @@ export async function POST(req: Request) {
           })),
         },
       },
-      include: { tags: { include: { tag: true } }, user: true },
+      include: { tags: { include: { tag: true } }, user: { select: { id: true, name: true } } },
     });
 
     return NextResponse.json(snippet, { status: 201 });
